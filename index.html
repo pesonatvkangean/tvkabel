@@ -3118,21 +3118,49 @@
                 return lines.join('\n') + '\n';
             }
 
+            function wrapCenter(text, maxW) {
+                maxW = maxW || 32;
+                var words = String(text || '').trim().split(/\s+/);
+                var lines = [];
+                var cur = '';
+                for (var i = 0; i < words.length; i++) {
+                    var w = words[i];
+                    if (!w) continue;
+                    if ((cur + (cur ? ' ' : '') + w).length <= maxW) {
+                        cur += (cur ? ' ' : '') + w;
+                    } else {
+                        if (cur) lines.push(cur);
+                        cur = w;
+                    }
+                }
+                if (cur) lines.push(cur);
+                return lines;
+            }
+
             var layanan = String(APP_STATE.settings.NAMA_LAYANAN || 'PESONA TV').toUpperCase();
             var kantor = String(APP_STATE.settings.ALAMAT_KANTOR || '').toUpperCase();
             var noLayanan = String(APP_STATE.settings.NO_LAYANAN || '081331744335 / 081931535559');
             var nominalFmt = Number(data.nominal || 0).toLocaleString('id-ID');
 
-            add([0x1B, 0x40]);
-            add([0x1B, 0x74, 0x00]);
-            add([0x1B, 0x45, 0x01]);
+            add([0x1B, 0x40]);          // Reset printer
+            add([0x1B, 0x74, 0x00]);    // Charset PC437
+            add([0x1B, 0x45, 0x01]);    // Mode tebal (Emphasized)
 
+            // Kop Judul Besar + Spasi Default agar tidak terpotong
+            add([0x1B, 0x32]);
             add([0x1B, 0x61, 0x01]);
             add([0x1D, 0x21, 0x11]);
             addLine(layanan);
 
+            // Sub-kop & Body pakai spasi rapat ESC 3 25 agar nota ringkas
             add([0x1D, 0x21, 0x00]);
-            if (kantor) addLine(kantor);
+            add([0x1B, 0x33, 25]);
+            if (kantor) {
+                var kantorLines = wrapCenter(kantor, 32);
+                for (var kl = 0; kl < kantorLines.length; kl++) {
+                    addLine(kantorLines[kl]);
+                }
+            }
             addLine('BUKTI PEMBAYARAN IURAN');
 
             add([0x1B, 0x61, 0x00]);
@@ -3144,39 +3172,31 @@
             addLine('--------------------------------');
 
             addStr(formatRowWrap('ID Plg', data.idPelanggan || '-'));
-            add([0x1D, 0x21, 0x01]);
             addStr(formatRowWrap('Nama', (data.namaPelanggan || '-').toUpperCase()));
-            add([0x1D, 0x21, 0x00]);
             addStr(formatRowWrap('Alamat', data.alamat || '-'));
             addStr(formatRowWrap('Paket', (data.jumlahTv || 1) + ' TV'));
             addLine('--------------------------------');
 
-            add([0x1D, 0x21, 0x01]);
             addStr(formatRowWrap('Bulan', data.bulanDibayar || '-'));
-            add([0x1D, 0x21, 0x00]);
             addStr(formatRowWrap('Durasi', (data.jumlahBulan || 1) + ' Bulan'));
             addLine('--------------------------------');
 
+            add([0x1B, 0x33, 36]);
             add([0x1D, 0x21, 0x01]);
             addStr(formatRowWrap('TOTAL BAYAR', 'Rp ' + nominalFmt));
             add([0x1D, 0x21, 0x00]);
+            add([0x1B, 0x33, 25]);
 
             add([0x1B, 0x61, 0x01]);
-            addLine('');
-            addLine('================================');
-            add([0x1D, 0x21, 0x01]);
-            addLine('*** LUNAS ***');
-            add([0x1D, 0x21, 0x00]);
-            addLine('================================');
-
-            addLine('Terima kasih atas pembayaran Anda.');
-            addLine('Simpan struk ini sebagai bukti sah.');
             addLine('--------------------------------');
-
+            addLine('[ *** LUNAS *** ]');
+            addLine('--------------------------------');
+            addLine('Terima kasih telah membayar.');
+            addLine('Simpan struk sbg bukti sah.');
+            addLine('--------------------------------');
             addLine('No. Layanan PESONA TV:');
             addLine(noLayanan);
-
-            addLine('\n\n\n\n');
+            addStr('\n\n\n');
 
             return new Uint8Array(bytes);
         }
