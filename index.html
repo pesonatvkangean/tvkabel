@@ -1153,19 +1153,31 @@
                 </div>
             </div>
 
-            <form onsubmit="event.preventDefault(); handleLogin();">
+            <form id="loginForm" action="#" method="post" onsubmit="event.preventDefault(); handleLogin(false);">
                 <div class="form-group">
                     <label>Username</label>
-                    <input type="text" id="loginUsername" class="input-ctrl" placeholder="Masukkan username..." required
-                        autocomplete="username">
+                    <input type="text" id="loginUsername" name="username" class="input-ctrl"
+                        placeholder="Masukkan username..." required autocomplete="username">
                 </div>
                 <div class="form-group">
                     <label>Password</label>
-                    <input type="password" id="loginPassword" class="input-ctrl" placeholder="Masukkan password..."
-                        required autocomplete="current-password">
+                    <div style="position:relative;">
+                        <input type="password" id="loginPassword" name="password" class="input-ctrl"
+                            placeholder="Masukkan password..." required autocomplete="current-password"
+                            style="padding-right:42px;">
+                        <button type="button" id="btnToggleLoginPass" onclick="toggleLoginPassword()"
+                            title="Lihat / Sembunyikan Sandi"
+                            style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--text-secondary); cursor:pointer; font-size:16px; padding:4px 6px;">👁️</button>
+                    </div>
                 </div>
+                <label
+                    style="display:flex; align-items:center; gap:8px; margin:8px 0 12px; font-size:12.5px; color:var(--text-secondary); cursor:pointer; user-select:none;">
+                    <input type="checkbox" id="loginRememberMe" checked
+                        style="width:auto; margin:0; cursor:pointer; accent-color:var(--accent-blue);">
+                    <span>Simpan sandi &amp; masuk otomatis di HP ini</span>
+                </label>
                 <button type="submit" id="btnLoginSubmit" class="btn btn-primary"
-                    style="width:100%; margin-top:6px; padding:11px;">
+                    style="width:100%; margin-top:4px; padding:11px;">
                     Masuk ke Aplikasi
                 </button>
             </form>
@@ -2200,12 +2212,66 @@
         })();
 
         /* ================= AUTH & ROLE VISIBILITY ================= */
-        function handleLogin() {
+        function toggleLoginPassword() {
+            var inp = document.getElementById('loginPassword');
+            var btn = document.getElementById('btnToggleLoginPass');
+            if (!inp) return;
+            if (inp.type === 'password') {
+                inp.type = 'text';
+                if (btn) btn.textContent = '🙈';
+            } else {
+                inp.type = 'password';
+                if (btn) btn.textContent = '👁️';
+            }
+        }
+
+        function simpanKredensialLogin(u, p) {
+            try {
+                var chk = document.getElementById('loginRememberMe');
+                if (chk && chk.checked) {
+                    var encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ u: u, p: p }))));
+                    localStorage.setItem('pesona_saved_auth', encoded);
+                    localStorage.setItem('pesona_auto_login', '1');
+                } else {
+                    localStorage.removeItem('pesona_saved_auth');
+                    localStorage.setItem('pesona_auto_login', '0');
+                }
+            } catch (e) { }
+        }
+
+        function bacaKredensialTersimpan() {
+            try {
+                var raw = localStorage.getItem('pesona_saved_auth');
+                if (!raw) return null;
+                var parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+                if (parsed && parsed.u && parsed.p) return parsed;
+            } catch (e) { }
+            return null;
+        }
+
+        function simpanKeBrowserPasswordManager(u, p) {
+            try {
+                if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+                    var cred = new window.PasswordCredential({
+                        id: u,
+                        password: p,
+                        name: u
+                    });
+                    navigator.credentials.store(cred).catch(function () { });
+                }
+            } catch (e) { }
+        }
+
+        function handleLogin(isAutoLogin) {
             var u = String(document.getElementById('loginUsername').value || '').trim();
             var p = String(document.getElementById('loginPassword').value || '').trim();
+            if (!u || !p) {
+                if (!isAutoLogin) showToast('Username dan password wajib diisi!', true);
+                return;
+            }
             var btn = document.getElementById('btnLoginSubmit');
             btn.disabled = true;
-            btn.textContent = 'Memeriksa...';
+            btn.textContent = isAutoLogin ? 'Masuk otomatis...' : 'Memeriksa...';
 
             if (typeof google !== 'undefined' && google.script && google.script.run) {
                 google.script.run
@@ -2213,6 +2279,10 @@
                         btn.disabled = false;
                         btn.textContent = 'Masuk ke Aplikasi';
                         if (res && res.success) {
+                            simpanKredensialLogin(u, p);
+                            if (!isAutoLogin) {
+                                simpanKeBrowserPasswordManager(u, p);
+                            }
                             APP_STATE.user = res.user;
                             APP_STATE.settings = res.settings || {};
                             APP_STATE.kolektorList = res.kolektorList || [];
@@ -2220,6 +2290,9 @@
                             APP_STATE.desaKolektorMap = res.desaKolektorMap || {};
                             masukKeAplikasi();
                         } else {
+                            if (isAutoLogin) {
+                                try { localStorage.setItem('pesona_auto_login', '0'); } catch (e) { }
+                            }
                             showToast(res ? res.message : 'Login gagal', true);
                         }
                     })
@@ -2232,6 +2305,7 @@
             } else {
                 btn.disabled = false;
                 btn.textContent = 'Masuk ke Aplikasi';
+                simpanKredensialLogin(u, p);
                 APP_STATE.user = { id: 'USR-001', username: u || 'admin', nama: 'Admin Preview', role: 'Admin' };
                 if (!APP_STATE.kolektorList || APP_STATE.kolektorList.length === 0) {
                     APP_STATE.kolektorList = ['ICANG / FIFI', 'MO ARIP', 'RORY', 'SUMRATI', 'SURAJI'];
@@ -2278,10 +2352,40 @@
 
         function handleLogout() {
             APP_STATE.user = null;
+            APP_STATE.cachedDashboard = null;
+            APP_STATE.tagihanCache = [];
+            APP_STATE.pelangganCache = [];
+            try { localStorage.setItem('pesona_auto_login', '0'); } catch (e) { }
+
             document.getElementById('appShell').classList.add('hidden');
             document.getElementById('loginView').classList.remove('hidden');
-            document.getElementById('loginPassword').value = '';
+
+            var saved = bacaKredensialTersimpan();
+            var chk = document.getElementById('loginRememberMe');
+            if (saved && chk && chk.checked) {
+                document.getElementById('loginUsername').value = saved.u;
+                document.getElementById('loginPassword').value = saved.p;
+            } else {
+                document.getElementById('loginUsername').value = '';
+                document.getElementById('loginPassword').value = '';
+            }
         }
+
+        (function initSavedAuthAndAutoLogin() {
+            var saved = bacaKredensialTersimpan();
+            var chk = document.getElementById('loginRememberMe');
+            if (saved) {
+                document.getElementById('loginUsername').value = saved.u;
+                document.getElementById('loginPassword').value = saved.p;
+                if (chk) chk.checked = true;
+
+                var autoFlag = '0';
+                try { autoFlag = localStorage.getItem('pesona_auto_login') || '0'; } catch (e) { }
+                if (autoFlag === '1' && typeof google !== 'undefined' && google.script && google.script.run) {
+                    handleLogin(true);
+                }
+            }
+        })();
 
         function switchTab(tabName, forceRefresh) {
             APP_STATE.activeTab = tabName;
