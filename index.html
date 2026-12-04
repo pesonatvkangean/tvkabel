@@ -10,6 +10,8 @@
     <meta name="apple-mobile-web-app-title" content="PESONA TV">
     <meta name="theme-color" content="#07101e">
     <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
@@ -1758,15 +1760,10 @@
             </div>
 
             <div style="display:flex; flex-direction:column; gap:8px; margin-top:14px;">
-                <button type="button" id="btnCetakRawBtPreview" class="btn btn-primary"
-                    style="justify-content:center; gap:8px; display:none;"
-                    onclick="if (CURRENT_NOTA_DATA) kirimKeRawBTOnly(CURRENT_NOTA_DATA);">
-                    <span>⚡ Cetak Langsung via RawBT (Android)</span>
-                </button>
                 <button type="button" class="btn btn-primary"
                     style="justify-content:center; gap:8px; background:linear-gradient(135deg, #059669, #10b981);"
                     onclick="bagikanGambarStrukKePrinter()">
-                    <span>📤 Bagikan / Cetak ke APK Printer</span>
+                    <span>📤 Bagikan / Cetak ke Aplikasi Printer</span>
                 </button>
                 <div style="display:flex; gap:8px;">
                     <a id="btnDownloadGambarStruk" class="btn btn-secondary"
@@ -1778,7 +1775,6 @@
                         <span>📲 Kirim WA</span>
                     </button>
                 </div>
-                <div id="rawbtHintPreview" style="font-size:11px; color:var(--text-muted); line-height:1.4; display:none;"></div>
                 <button type="button" class="btn btn-secondary" style="justify-content:center; margin-top:4px;"
                     onclick="closeModal('modalGambarNota')">Tutup</button>
             </div>
@@ -1810,6 +1806,43 @@
                 <button type="button" class="btn btn-wa" style="background:linear-gradient(135deg, #059669, #10b981);"
                     onclick="closeModal('modalBluefyGuide'); if (CURRENT_NOTA_DATA) prosesCetakGambarStruk(CURRENT_NOTA_DATA);">🍎
                     Cetak Struk 58mm (iPhone)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL DIAGNOSA & BANTUAN BLUETOOTH HP ANDROID ================= -->
+    <div id="modalAndroidBleGuide" class="modal-backdrop hidden">
+        <div class="modal-box" style="max-width:450px;">
+            <div class="modal-title" style="color:var(--accent-amber);">🖨️ Bluetooth HP Android Terkendala</div>
+            <div class="modal-sub">Pemeriksaan otomatis agar printer WOYA langsung konek dari web</div>
+
+            <div id="androidBleDiagText"
+                style="background:rgba(244,63,94,0.12); border:1px solid rgba(244,63,94,0.35); border-radius:10px; padding:10px 12px; margin:12px 0; font-size:12.5px; line-height:1.5; color:#fecdd3;">
+            </div>
+
+            <div
+                style="background:rgba(37,99,235,0.10); border:1px solid rgba(37,99,235,0.25); border-radius:12px; padding:12px; margin:10px 0 14px; font-size:12px; line-height:1.55; color:var(--text-secondary);">
+                <strong style="color:var(--text-primary); display:block; margin-bottom:4px;">Checklist Cepat HP Android:</strong>
+                <ol style="padding-left:18px; margin:0;">
+                    <li>Gunakan aplikasi <strong>Google Chrome</strong> asli (bukan APK WebView / WhatsApp / Mi Browser). Di Chrome, tekan menu titik 3 &rarr; <strong>Tambahkan ke Layar Utama / Instal Aplikasi</strong> agar menjadi ikon aplikasi dengan Bluetooth langsung aktif!</li>
+                    <li>Pastikan membuka alamat <strong>https://tvkabel.vercel.app</strong> (bukan <code>script.google.com</code>), lalu tekan Refresh jika baru di-update.</li>
+                    <li>Aktifkan <strong>Bluetooth + Lokasi (GPS)</strong> HP, lalu di <em>Info Aplikasi Chrome &gt; Izin</em> izinkan <strong>Perangkat di sekitar</strong> &amp; <strong>Lokasi</strong>.</li>
+                </ol>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                <button type="button" class="btn btn-primary" style="justify-content:center;"
+                    onclick="cobaUlangBleAndroid()">🔄 Coba Sambungkan / Print Bluetooth Lagi</button>
+                <button type="button" id="btnAndroidBleSalinLink" class="btn btn-secondary" style="justify-content:center;"
+                    onclick="salinLinkVercel()">📋 Salin Link https://tvkabel.vercel.app (Buka di Chrome)</button>
+                <button type="button" id="btnAndroidBleFallbackBayar" class="btn btn-wa hidden"
+                    style="justify-content:center; background:linear-gradient(135deg, #059669, #10b981);"
+                    onclick="lanjutBayarDenganGambar()">🖼️ Simpan Bayar &amp; Cetak Gambar 58mm</button>
+                <button type="button" id="btnAndroidBleFallbackNota" class="btn btn-wa hidden"
+                    style="justify-content:center; background:linear-gradient(135deg, #059669, #10b981);"
+                    onclick="closeModal('modalAndroidBleGuide'); if (CURRENT_NOTA_DATA) prosesCetakGambarStruk(CURRENT_NOTA_DATA);">🖼️ Cetak Gambar Struk 58mm Sekarang</button>
+                <button type="button" class="btn btn-secondary" style="justify-content:center;"
+                    onclick="closeModal('modalAndroidBleGuide')">Tutup</button>
             </div>
         </div>
     </div>
@@ -2099,6 +2132,12 @@
                     run: createRunner(null, null, undefined)
                 }
             };
+
+            if ('serviceWorker' in navigator && window.location && window.location.hostname.indexOf('google') === -1) {
+                window.addEventListener('load', function () {
+                    navigator.serviceWorker.register('/sw.js').catch(function () { });
+                });
+            }
         })();
 
         var APP_STATE = {
@@ -2911,7 +2950,7 @@
             document.getElementById('bayarTotalNominal').value = total;
         }
 
-        function eksekusiBayar() {
+        async function eksekusiBayar() {
             var idPlg = String(document.getElementById('bayarIdPlg').value);
             var namaPlg = String(document.getElementById('bayarNamaPlg').value);
             var hpPlg = String(document.getElementById('bayarHpPlg').value);
@@ -2931,6 +2970,28 @@
             }
 
             var btn = document.getElementById('btnKonfirmasiBayar');
+
+            // Pre-connect Web Bluetooth langsung saat user klik (mencegah User Gesture Expired di HP Android)
+            if (mauCetakNota && metodeCetak === 'bluetooth' && !isPerangkatIOS()) {
+                var bleReady = Boolean(BLE_STATE.device && BLE_STATE.device.gatt && BLE_STATE.device.gatt.connected && BLE_STATE.characteristic);
+                if (!bleReady) {
+                    btn.disabled = true;
+                    btn.textContent = 'Menghubungkan Printer...';
+                    try {
+                        await koneksiPrinterBluetooth(false);
+                    } catch (errBlePre) {
+                        btn.disabled = false;
+                        btn.textContent = '✅ Lunasi & Proses';
+                        if (errBlePre && (errBlePre.name === 'NotFoundError' || (errBlePre.message && errBlePre.message.indexOf('User cancelled') !== -1))) {
+                            showToast('Pemilihan printer dibatalkan. Klik lagi untuk memilih printer atau pilih mode iPhone/Gambar.', true);
+                        } else {
+                            bukaPanduanBleAndroid(errBlePre, 'bayar');
+                        }
+                        return;
+                    }
+                }
+            }
+
             btn.disabled = true;
             btn.textContent = 'Memproses...';
 
@@ -3148,15 +3209,26 @@
         };
 
         var BLE_PRINTER_SERVICES = [
-            '0000ffe0-0000-1000-8000-00805f9b34fb',
             '000018f0-0000-1000-8000-00805f9b34fb',
+            '0000ffe0-0000-1000-8000-00805f9b34fb',
             '49535343-fe7d-4ae5-8fa9-9fafd205e455',
             'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+            'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f',
+            '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
             '0000ff00-0000-1000-8000-00805f9b34fb',
+            '0000ff10-0000-1000-8000-00805f9b34fb',
+            '0000ff80-0000-1000-8000-00805f9b34fb',
             '0000fee7-0000-1000-8000-00805f9b34fb',
+            '0000fee0-0000-1000-8000-00805f9b34fb',
             '0000fff0-0000-1000-8000-00805f9b34fb',
+            '0000ffe1-0000-1000-8000-00805f9b34fb',
+            '0000ffe5-0000-1000-8000-00805f9b34fb',
+            '0000fec7-0000-1000-8000-00805f9b34fb',
             '0000ae30-0000-1000-8000-00805f9b34fb',
-            '0000af30-0000-1000-8000-00805f9b34fb'
+            '0000af30-0000-1000-8000-00805f9b34fb',
+            '000018f1-0000-1000-8000-00805f9b34fb',
+            '38eb4a80-c570-11e3-9507-0002a5d5c51b',
+            '00001101-0000-1000-8000-00805f9b34fb'
         ];
 
         function buildEscPosNota(data) {
@@ -3352,49 +3424,65 @@
                 showToast('🔍 Terhubung ke ' + devName + '! Mencari jalur cetak...');
 
                 var writeChar = null;
+                var ignoredSystemServices = {
+                    '00001800-0000-1000-8000-00805f9b34fb': true,
+                    '00001801-0000-1000-8000-00805f9b34fb': true,
+                    '0000180a-0000-1000-8000-00805f9b34fb': true,
+                    '0000180f-0000-1000-8000-00805f9b34fb': true
+                };
 
-                try {
-                    var allSvcs = await server.getPrimaryServices();
-                    if (allSvcs && allSvcs.length > 0) {
-                        for (var s = 0; s < allSvcs.length; s++) {
-                            try {
-                                var chars = await allSvcs[s].getCharacteristics();
-                                for (var cIdx = 0; cIdx < chars.length; cIdx++) {
-                                    var ch = chars[cIdx];
-                                    if (ch.properties && (ch.properties.write || ch.properties.writeWithoutResponse)) {
-                                        writeChar = ch;
-                                        break;
-                                    }
-                                }
-                            } catch (errChar) { }
-                            if (writeChar) break;
+                function pilihCharTulis(chars) {
+                    if (!chars || !chars.length) return null;
+                    // Prioritaskan Nordic UART TX UUID jika tersedia
+                    for (var n = 0; n < chars.length; n++) {
+                        if (String(chars[n].uuid || '').toLowerCase() === '6e400002-b5a3-f393-e0a9-e50e24dcca9e' &&
+                            chars[n].properties && (chars[n].properties.write || chars[n].properties.writeWithoutResponse)) {
+                            return chars[n];
                         }
                     }
-                } catch (errAllSvcs) {
-                    console.warn('getPrimaryServices() dilewati:', errAllSvcs);
+                    for (var idx = 0; idx < chars.length; idx++) {
+                        var ch = chars[idx];
+                        if (ch.properties && (ch.properties.writeWithoutResponse || ch.properties.write)) {
+                            return ch;
+                        }
+                    }
+                    return null;
                 }
 
+                // 1. Prioritaskan service printer yang sudah dikenal
+                for (var i = 0; i < BLE_PRINTER_SERVICES.length; i++) {
+                    try {
+                        var svc = await server.getPrimaryService(BLE_PRINTER_SERVICES[i]);
+                        if (svc) {
+                            var charsKnown = await svc.getCharacteristics();
+                            writeChar = pilihCharTulis(charsKnown);
+                        }
+                    } catch (errSvc) { }
+                    if (writeChar) break;
+                }
+
+                // 2. Fallback scan seluruh primary services (lewati service sistem GAP/GATT/DeviceInfo/Battery)
                 if (!writeChar) {
-                    for (var i = 0; i < BLE_PRINTER_SERVICES.length; i++) {
-                        try {
-                            var svc = await server.getPrimaryService(BLE_PRINTER_SERVICES[i]);
-                            if (svc) {
-                                var chars2 = await svc.getCharacteristics();
-                                for (var j = 0; j < chars2.length; j++) {
-                                    var c = chars2[j];
-                                    if (c.properties && (c.properties.write || c.properties.writeWithoutResponse)) {
-                                        writeChar = c;
-                                        break;
-                                    }
-                                }
+                    try {
+                        var allSvcs = await server.getPrimaryServices();
+                        if (allSvcs && allSvcs.length > 0) {
+                            for (var s = 0; s < allSvcs.length; s++) {
+                                var svcUuid = String(allSvcs[s].uuid || '').toLowerCase();
+                                if (ignoredSystemServices[svcUuid]) continue;
+                                try {
+                                    var charsAll = await allSvcs[s].getCharacteristics();
+                                    writeChar = pilihCharTulis(charsAll);
+                                } catch (errChar) { }
+                                if (writeChar) break;
                             }
-                        } catch (errSvc) { }
-                        if (writeChar) break;
+                        }
+                    } catch (errAllSvcs) {
+                        console.warn('getPrimaryServices() dilewati:', errAllSvcs);
                     }
                 }
 
                 if (!writeChar) {
-                    throw new Error('Karakteristik jalur cetak printer ' + devName + ' tidak ditemukan. Pastikan printer menyala.');
+                    throw new Error('Jalur cetak BLE pada printer ' + devName + ' tidak ditemukan. Jika printer Anda hanya Bluetooth Classic (non-BLE), gunakan Cetak Gambar Struk 58mm.');
                 }
 
                 BLE_STATE.characteristic = writeChar;
@@ -3402,6 +3490,9 @@
                 updateBleUiStatus();
                 return writeChar;
             } catch (err) {
+                BLE_STATE.device = null;
+                BLE_STATE.server = null;
+                BLE_STATE.characteristic = null;
                 BLE_STATE.isConnecting = false;
                 updateBleUiStatus();
                 throw err;
@@ -3409,12 +3500,29 @@
         }
 
         async function kirimDataBleChunked(characteristic, uint8Data) {
-            var chunkSize = 50;
+            // Gunakan 20 byte per paket (aman untuk 100% printer BLE 4.0 / 4.2 / 5.0 tanpa limit MTU)
+            var chunkSize = 20;
+            var preferNoResp = Boolean(
+                characteristic.properties &&
+                !characteristic.properties.write &&
+                characteristic.properties.writeWithoutResponse &&
+                typeof characteristic.writeValueWithoutResponse === 'function'
+            );
+
             for (var offset = 0; offset < uint8Data.length; offset += chunkSize) {
                 var slice = uint8Data.slice(offset, offset + chunkSize);
                 var sent = false;
 
-                if (typeof characteristic.writeValue === 'function') {
+                if (preferNoResp) {
+                    try {
+                        await characteristic.writeValueWithoutResponse(slice);
+                        sent = true;
+                    } catch (errPref) {
+                        console.warn('writeValueWithoutResponse utama gagal:', errPref);
+                    }
+                }
+
+                if (!sent && typeof characteristic.writeValue === 'function') {
                     try {
                         await characteristic.writeValue(slice);
                         sent = true;
@@ -3445,7 +3553,90 @@
                     throw new Error('Gagal mengirimkan byte nota struk ke printer Bluetooth.');
                 }
 
-                await new Promise(function (resolve) { setTimeout(resolve, 25); });
+                await new Promise(function (resolve) { setTimeout(resolve, 18); });
+            }
+        }
+
+        var ANDROID_BLE_CONTEXT = 'settings';
+
+        function deteksiMasalahBleAndroid(err) {
+            var ua = String((navigator && navigator.userAgent) || '');
+            var msg = String((err && err.message) || '');
+            var msgLow = msg.toLowerCase();
+            var host = String((window.location && window.location.hostname) || '').toLowerCase();
+            var inIframe = false;
+            try { inIframe = (window.self !== window.top); } catch (e) { inIframe = true; }
+            var isWebView = /; wv\)/i.test(ua) || /FBAN|FBAV|Instagram|Line|Telegram/i.test(ua);
+            var isOtherBrw = /MiuiBrowser|VivoBrowser|HeyTapBrowser|OppoBrowser|HeyTap|UCBrowser|Opera/i.test(ua);
+
+            if (host.indexOf('google') !== -1 || inIframe) {
+                return 'Aplikasi masih berjalan di dalam bingkai Google / cache iframe lama (' + (host || 'iframe') + '). Buka langsung https://tvkabel.vercel.app di Google Chrome lalu Refresh.';
+            }
+            if (isWebView || isOtherBrw || msgLow.indexOf('web_bluetooth_unsupported') !== -1 || !navigator || !navigator.bluetooth) {
+                return 'APK WebView / browser ini tidak menyediakan fitur Bluetooth web. Buka https://tvkabel.vercel.app di Google Chrome lalu pilih "Instal Aplikasi" agar jadi aplikasi dengan Bluetooth langsung aktif.';
+            }
+            if (msgLow.indexOf('permissions policy') !== -1 || msgLow.indexOf('disallowed') !== -1) {
+                return 'Chrome HP masih menyimpan cache halaman versi lama atau kebijakan browser memblokir Bluetooth. Tekan Muat Ulang / Hapus Cache Chrome pada tvkabel.vercel.app.';
+            }
+            if (msgLow.indexOf('user gesture') !== -1 || msgLow.indexOf('user activation') !== -1) {
+                return 'Izin klik Bluetooth melewati batas waktu tunggu. Tekan tombol Coba Sambungkan / Print Lagi secara langsung.';
+            }
+            if (msgLow.indexOf('adapter') !== -1 || msgLow.indexOf('not available') !== -1 || msgLow.indexOf('location') !== -1 || msgLow.indexOf('permission') !== -1 || (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError'))) {
+                return 'Bluetooth HP / Lokasi (GPS) belum menyala atau izin "Perangkat di sekitar" untuk Google Chrome ditolak. Aktifkan di Setelan HP > Aplikasi > Chrome > Izin.';
+            }
+            return 'Detail teknis HP Android: ' + (msg || (err && err.name) || 'Koneksi Bluetooth gagal');
+        }
+
+        function bukaPanduanBleAndroid(err, contextMode) {
+            ANDROID_BLE_CONTEXT = contextMode || 'settings';
+            var diagEl = document.getElementById('androidBleDiagText');
+            if (diagEl) {
+                diagEl.textContent = '⚠️ ' + deteksiMasalahBleAndroid(err);
+            }
+            var btnBayar = document.getElementById('btnAndroidBleFallbackBayar');
+            var btnNota = document.getElementById('btnAndroidBleFallbackNota');
+            if (btnBayar) {
+                if (contextMode === 'bayar') btnBayar.classList.remove('hidden');
+                else btnBayar.classList.add('hidden');
+            }
+            if (btnNota) {
+                if (contextMode === 'nota' && CURRENT_NOTA_DATA) btnNota.classList.remove('hidden');
+                else btnNota.classList.add('hidden');
+            }
+            openModal('modalAndroidBleGuide');
+        }
+
+        function cobaUlangBleAndroid() {
+            closeModal('modalAndroidBleGuide');
+            if (ANDROID_BLE_CONTEXT === 'nota' && CURRENT_NOTA_DATA) {
+                cetakBluetoothThermal(CURRENT_NOTA_DATA, buildNotaHtml(CURRENT_NOTA_DATA));
+            } else if (ANDROID_BLE_CONTEXT === 'bayar') {
+                eksekusiBayar();
+            } else {
+                hubungkanPrinterBluetooth(true);
+            }
+        }
+
+        function lanjutBayarDenganGambar() {
+            closeModal('modalAndroidBleGuide');
+            var radGambar = document.getElementById('metodeCetakGambar');
+            if (radGambar) {
+                radGambar.checked = true;
+                updateRadioMetodeStyle();
+            }
+            eksekusiBayar();
+        }
+
+        function salinLinkVercel() {
+            var url = 'https://tvkabel.vercel.app';
+            if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(function () {
+                    showToast('✅ Link https://tvkabel.vercel.app disalin! Tempel di Google Chrome.');
+                }).catch(function () {
+                    showToast('Buka Google Chrome lalu ketik: tvkabel.vercel.app');
+                });
+            } else {
+                showToast('Buka Google Chrome lalu ketik: tvkabel.vercel.app');
             }
         }
 
@@ -3455,8 +3646,8 @@
                     TEMP_NOTA_HTML = notaHtml;
                     openModal('modalBluefyGuide');
                 } else {
-                    showToast('Bluetooth browser tidak tersedia. Dialihkan ke cetak APK / Gambar 58mm...');
-                    prosesCetakGambarStruk(data);
+                    CURRENT_NOTA_DATA = data;
+                    bukaPanduanBleAndroid(new Error('WEB_BLUETOOTH_UNSUPPORTED'), 'nota');
                 }
                 return;
             }
@@ -3470,18 +3661,18 @@
                 showToast('✅ Berhasil mencetak nota ke printer ' + devName + '!');
             } catch (err) {
                 console.error('BLE Print Error:', err);
-                if (isPermissionsPolicyBleError(err)) {
-                    if (isPerangkatIOS()) {
+                if (err.name === 'NotFoundError' || (err.message && err.message.indexOf('User cancelled') !== -1)) {
+                    showToast('Pencarian printer Bluetooth dibatalkan.', true);
+                } else if (isPerangkatIOS()) {
+                    if (isPermissionsPolicyBleError(err)) {
                         TEMP_NOTA_HTML = notaHtml;
                         openModal('modalBluefyGuide');
                     } else {
-                        showToast('Buka aplikasi lewat tvkabel.vercel.app untuk cetak Bluetooth langsung, atau cetak via gambar 58mm.', true);
-                        prosesCetakGambarStruk(data);
+                        showToast('Gagal cetak Bluetooth: ' + (err.message || 'Error koneksi'), true);
                     }
-                } else if (err.name === 'NotFoundError' || (err.message && err.message.indexOf('User cancelled') !== -1)) {
-                    showToast('Pencarian printer Bluetooth dibatalkan.', true);
                 } else {
-                    showToast('Gagal cetak Bluetooth: ' + (err.message || 'Error koneksi'), true);
+                    CURRENT_NOTA_DATA = data;
+                    bukaPanduanBleAndroid(err, 'nota');
                 }
             }
         }
@@ -3492,16 +3683,16 @@
                 await koneksiPrinterBluetooth(forceNew);
                 showToast('✅ Printer Bluetooth berhasil terhubung!');
             } catch (err) {
-                if (isPermissionsPolicyBleError(err)) {
-                    if (isPerangkatIOS()) {
+                if (err.name === 'NotFoundError' || (err.message && err.message.indexOf('User cancelled') !== -1)) {
+                    showToast('Pencarian printer dibatalkan.', true);
+                } else if (isPerangkatIOS()) {
+                    if (isPermissionsPolicyBleError(err)) {
                         openModal('modalBluefyGuide');
                     } else {
-                        showToast('Pastikan Anda membuka web lewat tvkabel.vercel.app agar Bluetooth Android aktif.', true);
+                        showToast('Gagal menyambungkan: ' + (err.message || 'Error Bluetooth'), true);
                     }
-                } else if (err.name === 'NotFoundError' || (err.message && err.message.indexOf('User cancelled') !== -1)) {
-                    showToast('Pencarian printer dibatalkan.', true);
                 } else {
-                    showToast('Gagal menyambungkan: ' + (err.message || 'Error Bluetooth'), true);
+                    bukaPanduanBleAndroid(err, 'settings');
                 }
             }
         }
@@ -3630,14 +3821,14 @@
                 return;
             }
 
-            var detailEl = document.getElementById('pilihCetakDetailBox');
-            if (detailEl) {
-                detailEl.innerHTML = '<div><strong>Pelanggan:</strong> ' + escapeHtml(data.namaPelanggan) + ' (' + escapeHtml(data.idPelanggan) + ')</div>' +
-                    '<div><strong>Bulan Tagihan:</strong> ' + escapeHtml(data.bulanDibayar) + '</div>' +
-                    '<div><strong>Total Bayar:</strong> <span style="color:var(--accent-teal); font-weight:700;">Rp ' + Number(data.nominal || 0).toLocaleString('id-ID') + '</span></div>';
+            // 1-Klik Otomatis saat menekan tombol Print/Nota:
+            // Android / Windows / Mac / iPhone Bluefy -> langsung pilih printer atau langsung print jika sudah terhubung
+            // iPhone Safari / Chrome biasa (tanpa Web Bluetooth) -> langsung buka Gambar Struk 58mm
+            if (!isPerangkatIOS() || (navigator && navigator.bluetooth)) {
+                cetakBluetoothThermal(data, notaHtml);
+            } else {
+                prosesCetakGambarStruk(data);
             }
-
-            openModal('modalPilihCetakNota');
         }
 
         function eksekusiCetakPilihan(mode) {
@@ -3859,22 +4050,6 @@
                 if (dlEl) {
                     dlEl.href = dataUrl;
                     dlEl.download = 'Nota_' + String(data.idTrx || 'PESONATV') + '.png';
-                }
-
-                var btnRawBtPrev = document.getElementById('btnCetakRawBtPreview');
-                var hintRawBt = document.getElementById('rawbtHintPreview');
-                var isIOS = isPerangkatIOS();
-                if (btnRawBtPrev) {
-                    btnRawBtPrev.style.display = isIOS ? 'none' : 'flex';
-                }
-                if (hintRawBt) {
-                    if (!isIOS) {
-                        hintRawBt.style.display = 'block';
-                        hintRawBt.textContent = 'Tips Android: Pasang aplikasi RawBT (Play Store) untuk cetak 1-klik, atau klik Bagikan ke APK Printer (Print Master / POS-Printer).';
-                    } else {
-                        hintRawBt.style.display = 'none';
-                        hintRawBt.textContent = '';
-                    }
                 }
 
                 openModal('modalGambarNota');
