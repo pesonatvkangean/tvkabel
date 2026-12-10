@@ -1000,6 +1000,30 @@
                 font-size: 20px;
             }
 
+            .kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 10px !important;
+                margin-bottom: 16px !important;
+            }
+
+            .kpi-card {
+                padding: 14px 12px !important;
+            }
+
+            .kpi-label {
+                font-size: 10.5px !important;
+                letter-spacing: 0.3px !important;
+            }
+
+            .kpi-value {
+                font-size: 22px !important;
+                margin-top: 4px !important;
+            }
+
+            .kpi-card:nth-child(3) {
+                grid-column: 1 / -1 !important;
+            }
+
             .mobile-nav {
                 position: fixed;
                 bottom: 0;
@@ -2163,20 +2187,63 @@
             tagihanTotal: 0,
             tagihanCache: [],
             tagihanQueryCache: {},
+            tagihFullMirror: {},
+            _syncingTagihBulan: {},
             pelangganOffset: 0,
             pelangganLimit: 20,
             pelangganTotal: 0,
             pelangganCache: [],
             pelangganQueryCache: {},
+            plgFullMirror: null,
+            _syncingPlg: false,
             usersCache: [],
             cachedDashboard: null,
             cachedDashboardBulan: ''
         };
 
-        function invalidateClientBillingCaches() {
+        function simpanBootSnapshot(username) {
+            try {
+                if (!APP_STATE.user) return;
+                var payload = {
+                    u: String(username || APP_STATE.user.username || '').trim().toLowerCase(),
+                    user: APP_STATE.user,
+                    settings: APP_STATE.settings || {},
+                    kolektorList: APP_STATE.kolektorList || [],
+                    wilayahMap: APP_STATE.wilayahMap || {},
+                    desaKolektorMap: APP_STATE.desaKolektorMap || {},
+                    dashboard: APP_STATE.cachedDashboard || null,
+                    dashboardBulan: APP_STATE.cachedDashboardBulan || ''
+                };
+                localStorage.setItem('pesona_boot_snap_v1', JSON.stringify(payload));
+            } catch (e) { }
+        }
+
+        function bacaBootSnapshot(username) {
+            try {
+                var raw = localStorage.getItem('pesona_boot_snap_v1');
+                if (!raw) return null;
+                var parsed = JSON.parse(raw);
+                var targetU = String(username || '').trim().toLowerCase();
+                if (!parsed || !parsed.user || (targetU && parsed.u !== targetU)) return null;
+                return parsed;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function hapusBootSnapshot() {
+            try { localStorage.removeItem('pesona_boot_snap_v1'); } catch (e) { }
+        }
+
+        function invalidateClientBillingCaches(keepPlgMirror) {
             APP_STATE.cachedDashboard = null;
             APP_STATE.tagihanQueryCache = {};
             APP_STATE.pelangganQueryCache = {};
+            APP_STATE.tagihFullMirror = {};
+            if (!keepPlgMirror) {
+                APP_STATE.plgFullMirror = null;
+            }
+            hapusBootSnapshot();
         }
 
         var timerTagih = null;
@@ -2351,9 +2418,11 @@
                                 APP_STATE.cachedDashboard = res.initialDashboard;
                                 APP_STATE.cachedDashboardBulan = res.initialDashboard.bulan || initBulan;
                             }
+                            simpanBootSnapshot(u);
                             masukKeAplikasi();
                         } else {
                             if (isAutoLogin) {
+                                hapusBootSnapshot();
                                 try { localStorage.setItem('pesona_auto_login', '0'); } catch (e) { }
                             }
                             showToast(res ? res.message : 'Login gagal', true);
@@ -2385,7 +2454,8 @@
             }
         }
 
-        function masukKeAplikasi() {
+        function masukKeAplikasi(opts) {
+            var isInstantBoot = Boolean(opts && opts.isInstantBoot);
             document.getElementById('loginView').classList.add('hidden');
             document.getElementById('appShell').classList.remove('hidden');
 
@@ -2411,13 +2481,114 @@
             isiDropdownKolektor();
             isiDatalistWilayah();
             switchTab('dashboard');
-            setTimeout(prefetchDefaultTagihan, 120);
+            if (!isInstantBoot) {
+                setTimeout(prefetchDefaultTagihan, 100);
+                setTimeout(syncFullDatasetsBackground, 350);
+            }
+        }
+
+        function silentVerifyAutoLogin(u, p) {
+            if (!u || !p || typeof google === 'undefined' || !google.script || !google.script.run) return;
+            var initBulan = getCurrentYearMonth();
+            google.script.run
+                .withSuccessHandler(function (res) {
+                    if (!res || !res.success) {
+                        hapusBootSnapshot();
+                        try { localStorage.setItem('pesona_auto_login', '0'); } catch (e) { }
+                        handleLogout();
+                        showToast(res ? res.message : 'Sesi login tidak valid. Silakan login ulang.', true);
+                        return;
+                    }
+                    APP_STATE.user = res.user;
+                    APP_STATE.settings = res.settings || {};
+                    APP_STATE.kolektorList = res.kolektorList || [];
+                    APP_STATE.wilayahMap = res.wilayahMap || {};
+                    APP_STATE.desaKolektorMap = res.desaKolektorMap || {};
+                    isiDropdownKolektor();
+                    isiDatalistWilayah();
+                    if (res.initialDashboard && res.initialDashboard.success) {
+                        APP_STATE.cachedDashboard = res.initialDashboard;
+                        APP_STATE.cachedDashboardBulan = res.initialDashboard.bulan || initBulan;
+                        if (APP_STATE.activeTab === 'dashboard' && document.getElementById('dashBulan').value === APP_STATE.cachedDashboardBulan) {
+                            renderDashboardData(res.initialDashboard);
+                        }
+                    }
+                    simpanBootSnapshot(u);
+                    setTimeout(prefetchDefaultTagihan, 80);
+                    setTimeout(syncFullDatasetsBackground, 250);
+                })
+                .withFailureHandler(function () { })
+                .loginUser(u, p, initBulan);
+        }
+
+        function syncTagihanFullMonthBackground(bulanTarget) {
+            if (!APP_STATE.user || typeof google === 'undefined' || !google.script || !google.script.run) return;
+            var bulan = String(bulanTarget || getCurrentYearMonth());
+            if (APP_STATE.tagihFullMirror[bulan] || APP_STATE._syncingTagihBulan[bulan]) return;
+            APP_STATE._syncingTagihBulan[bulan] = true;
+
+            google.script.run
+                .withSuccessHandler(function (res) {
+                    delete APP_STATE._syncingTagihBulan[bulan];
+                    if (!res || !res.success || !APP_STATE.user) return;
+                    APP_STATE.tagihFullMirror[bulan] = res.items || [];
+                })
+                .withFailureHandler(function () {
+                    delete APP_STATE._syncingTagihBulan[bulan];
+                })
+                .getTagihanBulan({
+                    bulan: bulan,
+                    search: '',
+                    filterBayar: 'Semua',
+                    desa: 'Semua',
+                    dusun: 'Semua',
+                    kolektor: 'Semua',
+                    role: APP_STATE.user.role,
+                    namaUser: APP_STATE.user.nama,
+                    offset: 0,
+                    limit: 10000
+                });
+        }
+
+        function syncPelangganFullBackground() {
+            if (!APP_STATE.user || typeof google === 'undefined' || !google.script || !google.script.run) return;
+            if (APP_STATE.plgFullMirror || APP_STATE._syncingPlg) return;
+            APP_STATE._syncingPlg = true;
+
+            google.script.run
+                .withSuccessHandler(function (res) {
+                    APP_STATE._syncingPlg = false;
+                    if (!res || !res.success || !APP_STATE.user) return;
+                    APP_STATE.plgFullMirror = res.items || [];
+                })
+                .withFailureHandler(function () {
+                    APP_STATE._syncingPlg = false;
+                })
+                .getPelangganPaginated({
+                    search: '',
+                    status: 'Semua',
+                    desa: 'Semua',
+                    dusun: 'Semua',
+                    kolektor: 'Semua',
+                    role: APP_STATE.user.role,
+                    namaUser: APP_STATE.user.nama,
+                    offset: 0,
+                    limit: 10000
+                });
+        }
+
+        function syncFullDatasetsBackground() {
+            var curMonth = String((document.getElementById('tagihBulan') && document.getElementById('tagihBulan').value) || getCurrentYearMonth());
+            syncTagihanFullMonthBackground(curMonth);
+            setTimeout(syncPelangganFullBackground, 300);
         }
 
         function prefetchDefaultTagihan() {
             if (!APP_STATE.user || typeof google === 'undefined' || !google.script || !google.script.run) return;
+            var curBulan = String((document.getElementById('tagihBulan') && document.getElementById('tagihBulan').value) || getCurrentYearMonth());
+            if (APP_STATE.tagihFullMirror && APP_STATE.tagihFullMirror[curBulan]) return;
             var params = {
-                bulan: String((document.getElementById('tagihBulan') && document.getElementById('tagihBulan').value) || getCurrentYearMonth()),
+                bulan: curBulan,
                 search: '',
                 filterBayar: 'Belum',
                 desa: 'Semua',
@@ -2475,7 +2646,21 @@
                 var autoFlag = '0';
                 try { autoFlag = localStorage.getItem('pesona_auto_login') || '0'; } catch (e) { }
                 if (autoFlag === '1' && typeof google !== 'undefined' && google.script && google.script.run) {
-                    handleLogin(true);
+                    var snap = bacaBootSnapshot(saved.u);
+                    var curMonth = getCurrentYearMonth();
+                    if (snap && snap.user && snap.dashboard && snap.dashboardBulan === curMonth) {
+                        APP_STATE.user = snap.user;
+                        APP_STATE.settings = snap.settings || {};
+                        APP_STATE.kolektorList = snap.kolektorList || [];
+                        APP_STATE.wilayahMap = snap.wilayahMap || {};
+                        APP_STATE.desaKolektorMap = snap.desaKolektorMap || {};
+                        APP_STATE.cachedDashboard = snap.dashboard;
+                        APP_STATE.cachedDashboardBulan = snap.dashboardBulan;
+                        masukKeAplikasi({ isInstantBoot: true });
+                        silentVerifyAutoLogin(saved.u, saved.p);
+                    } else {
+                        handleLogin(true);
+                    }
                 }
             }
         })();
@@ -2532,13 +2717,20 @@
             showToast('🔄 Memperbarui data dari server...');
             if (tab === 'dashboard') {
                 APP_STATE.cachedDashboard = null;
+                hapusBootSnapshot();
                 loadDashboard(true);
             } else if (tab === 'penagihan') {
                 APP_STATE.tagihanQueryCache = {};
+                APP_STATE.tagihFullMirror = {};
                 resetAndLoadTagihan();
+                setTimeout(function () {
+                    syncTagihanFullMonthBackground(document.getElementById('tagihBulan').value);
+                }, 250);
             } else if (tab === 'pelanggan') {
                 APP_STATE.pelangganQueryCache = {};
+                APP_STATE.plgFullMirror = null;
                 resetAndLoadPelanggan();
+                setTimeout(syncPelangganFullBackground, 250);
             } else if (tab === 'pengaturan') {
                 loadPengaturan();
             }
@@ -2706,6 +2898,9 @@
                         }
                         APP_STATE.cachedDashboard = res;
                         APP_STATE.cachedDashboardBulan = bulan;
+                        if (bulan === getCurrentYearMonth()) {
+                            simpanBootSnapshot(APP_STATE.user.username);
+                        }
                         renderDashboardData(res);
                     })
                     .withFailureHandler(function (err) {
@@ -2747,9 +2942,51 @@
         /* ================= TAB 2: PENAGIHAN LAPANGAN ================= */
         function debounceLoadTagihan() {
             clearTimeout(timerTagih);
+            var curBulan = String((document.getElementById('tagihBulan') && document.getElementById('tagihBulan').value) || getCurrentYearMonth());
+            var delay = (APP_STATE.tagihFullMirror && APP_STATE.tagihFullMirror[curBulan]) ? 60 : 250;
             timerTagih = setTimeout(function () {
                 resetAndLoadTagihan();
-            }, 300);
+            }, delay);
+        }
+
+        function queryLocalTagihan(baseItems, params) {
+            var search = String(params.search || '').toLowerCase().trim();
+            var filterBayar = String(params.filterBayar || 'Semua');
+            var filterKolektor = String(params.kolektor || 'Semua');
+            var filterDesa = String(params.desa || 'Semua');
+            var filterDusun = String(params.dusun || 'Semua');
+            var offset = Number(params.offset || 0);
+            var limit = Number(params.limit || 20);
+
+            var hasil = [];
+            var desaMap = {};
+            var dusunMap = {};
+            for (var i = 0; i < baseItems.length; i++) {
+                var it = baseItems[i];
+                if (it.desa) desaMap[it.desa] = true;
+                if (it.dusun && (filterDesa === 'Semua' || it.desa === filterDesa) && (filterKolektor === 'Semua' || it.kolektor === filterKolektor)) {
+                    dusunMap[it.dusun] = true;
+                }
+                if (filterKolektor !== 'Semua' && it.kolektor !== filterKolektor) continue;
+                if (filterDesa !== 'Semua' && it.desa !== filterDesa) continue;
+                if (filterDusun !== 'Semua' && it.dusun !== filterDusun) continue;
+                if (filterBayar === 'Belum' && it.lunas) continue;
+                if (filterBayar === 'Lunas' && !it.lunas) continue;
+                if (search) {
+                    var strCari = (it.id + ' ' + it.nama + ' ' + it.desa + ' ' + it.dusun + ' ' + it.patokan).toLowerCase();
+                    if (strCari.indexOf(search) === -1) continue;
+                }
+                hasil.push(it);
+            }
+
+            return {
+                success: true,
+                items: hasil.slice(offset, offset + limit),
+                total: hasil.length,
+                hasMore: (offset + limit) < hasil.length,
+                desaList: Object.keys(desaMap).sort(),
+                dusunList: Object.keys(dusunMap).sort()
+            };
         }
 
         function onChangeFilterDesaTagih() {
@@ -2849,6 +3086,12 @@
                 limit: APP_STATE.tagihanLimit
             };
 
+            var mirrorList = APP_STATE.tagihFullMirror && APP_STATE.tagihFullMirror[params.bulan];
+            if (Array.isArray(mirrorList)) {
+                applyTagihanResponse(queryLocalTagihan(mirrorList, params), params);
+                return;
+            }
+
             var cacheKey = buildTagihanQueryKey(params);
             if (APP_STATE.tagihanQueryCache && APP_STATE.tagihanQueryCache[cacheKey]) {
                 applyTagihanResponse(APP_STATE.tagihanQueryCache[cacheKey], params);
@@ -2865,6 +3108,7 @@
                         if (!APP_STATE.tagihanQueryCache) APP_STATE.tagihanQueryCache = {};
                         APP_STATE.tagihanQueryCache[cacheKey] = res;
                         applyTagihanResponse(res, params);
+                        syncTagihanFullMonthBackground(params.bulan);
                     })
                     .withFailureHandler(function (err) {
                         showToast('Error Tagihan: ' + err.message, true);
@@ -3097,10 +3341,45 @@
                             closeModal('modalBayar');
                             APP_STATE.cachedDashboard = null;
                             APP_STATE.tagihanQueryCache = {};
+                            hapusBootSnapshot();
                             showToast('Pembayaran lunas berhasil dicatat!');
 
                             var bulanDibayarList = String(res.bulanDibayar || '').split(',').map(function (b) { return b.trim(); });
                             var bulanAktifIkutLunas = bulanDibayarList.indexOf(bulanFilterAktif) !== -1;
+
+                            if (APP_STATE.tagihFullMirror) {
+                                for (var mKey in APP_STATE.tagihFullMirror) {
+                                    if (!APP_STATE.tagihFullMirror.hasOwnProperty(mKey)) continue;
+                                    if (mKey !== bulanFilterAktif) {
+                                        delete APP_STATE.tagihFullMirror[mKey];
+                                    } else if (Array.isArray(APP_STATE.tagihFullMirror[mKey])) {
+                                        var arrM = APP_STATE.tagihFullMirror[mKey];
+                                        for (var mi = 0; mi < arrM.length; mi++) {
+                                            if (arrM[mi].id === idPlg) {
+                                                if (bulanAktifIkutLunas) arrM[mi].lunas = true;
+                                                if (Array.isArray(arrM[mi].bulanNunggakList)) {
+                                                    arrM[mi].bulanNunggakList = arrM[mi].bulanNunggakList.filter(function (b) {
+                                                        return bulanDibayarList.indexOf(b) === -1;
+                                                    });
+                                                    arrM[mi].tunggakan = arrM[mi].bulanNunggakList.length;
+                                                }
+                                                if (lunasiTunggakan) {
+                                                    arrM[mi].tunggakan = 0;
+                                                    arrM[mi].tunggakanAwalSheet = 0;
+                                                    arrM[mi].bulanNunggakList = [];
+                                                }
+                                                arrM[mi].infoTrx = {
+                                                    idTrx: res.idTrx || '',
+                                                    tglBayar: res.waktuBayar,
+                                                    bulanDibayar: res.bulanDibayar,
+                                                    nominal: res.nominal
+                                                };
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
                             var itemCache = null;
                             for (var i = 0; i < APP_STATE.tagihanCache.length; i++) {
@@ -4297,9 +4576,62 @@
         /* ================= TAB 3: DATA PELANGGAN ================= */
         function debounceLoadPelanggan() {
             clearTimeout(timerPlg);
+            var delay = Array.isArray(APP_STATE.plgFullMirror) ? 60 : 250;
             timerPlg = setTimeout(function () {
                 resetAndLoadPelanggan();
-            }, 300);
+            }, delay);
+        }
+
+        function queryLocalPelanggan(baseItems, params) {
+            var search = String(params.search || '').toLowerCase().trim();
+            var filterStatus = String(params.status || 'Semua');
+            var filterKolektor = String(params.kolektor || 'Semua');
+            var filterDesa = String(params.desa || 'Semua');
+            var filterDusun = String(params.dusun || 'Semua');
+            var offset = Number(params.offset || 0);
+            var limit = Number(params.limit || 20);
+
+            var filtered = [];
+            var desaMap = {};
+            var dusunMap = {};
+            for (var i = 0; i < baseItems.length; i++) {
+                var it = baseItems[i];
+                if (it.desa) desaMap[it.desa] = true;
+                if (it.dusun && (filterDesa === 'Semua' || it.desa === filterDesa)) {
+                    dusunMap[it.dusun] = true;
+                }
+                if (filterStatus !== 'Semua' && it.status !== filterStatus) continue;
+                if (filterKolektor !== 'Semua' && it.kolektor !== filterKolektor) continue;
+                if (filterDesa !== 'Semua' && it.desa !== filterDesa) continue;
+                if (filterDusun !== 'Semua' && it.dusun !== filterDusun) continue;
+                if (search) {
+                    var gabung = (it.id + ' ' + it.nama + ' ' + it.desa + ' ' + it.dusun + ' ' + it.hp + ' ' + it.patokan).toLowerCase();
+                    if (gabung.indexOf(search) === -1) continue;
+                }
+                filtered.push(it);
+            }
+
+            if (filterStatus === 'Tidak Aktif') {
+                filtered.sort(function (a, b) {
+                    var ta = String(a.waktuNonaktif || '');
+                    var tb = String(b.waktuNonaktif || '');
+                    if (ta && !tb) return -1;
+                    if (!ta && tb) return 1;
+                    if (ta && tb && ta !== tb) {
+                        return ta > tb ? -1 : 1;
+                    }
+                    return (a._rowOrder || 0) - (b._rowOrder || 0);
+                });
+            }
+
+            return {
+                success: true,
+                items: filtered.slice(offset, offset + limit),
+                total: filtered.length,
+                hasMore: (offset + limit) < filtered.length,
+                desaList: Object.keys(desaMap).sort(),
+                dusunList: Object.keys(dusunMap).sort()
+            };
         }
 
         function onChangeFilterDesaPlg() {
@@ -4393,6 +4725,11 @@
                 limit: APP_STATE.pelangganLimit
             };
 
+            if (Array.isArray(APP_STATE.plgFullMirror)) {
+                applyPelangganResponse(queryLocalPelanggan(APP_STATE.plgFullMirror, params), params);
+                return;
+            }
+
             var cacheKey = buildPelangganQueryKey(params);
             if (APP_STATE.pelangganQueryCache && APP_STATE.pelangganQueryCache[cacheKey]) {
                 applyPelangganResponse(APP_STATE.pelangganQueryCache[cacheKey], params);
@@ -4409,6 +4746,7 @@
                         if (!APP_STATE.pelangganQueryCache) APP_STATE.pelangganQueryCache = {};
                         APP_STATE.pelangganQueryCache[cacheKey] = res;
                         applyPelangganResponse(res, params);
+                        syncPelangganFullBackground();
                     })
                     .withFailureHandler(function (err) {
                         showToast('Error Pelanggan: ' + err.message, true);
@@ -4494,12 +4832,22 @@
                 .withSuccessHandler(function (res) {
                     if (res && res.success) {
                         showToast(res.message);
-                        invalidateClientBillingCaches();
+                        invalidateClientBillingCaches(true);
                         APP_STATE.tagihanCache = [];
                         for (var i = 0; i < APP_STATE.pelangganCache.length; i++) {
                             if (APP_STATE.pelangganCache[i].id === idPlg) {
                                 APP_STATE.pelangganCache[i].status = statusBaru;
+                                APP_STATE.pelangganCache[i].waktuNonaktif = res.waktuNonaktif || '';
                                 break;
+                            }
+                        }
+                        if (Array.isArray(APP_STATE.plgFullMirror)) {
+                            for (var m = 0; m < APP_STATE.plgFullMirror.length; m++) {
+                                if (APP_STATE.plgFullMirror[m].id === idPlg) {
+                                    APP_STATE.plgFullMirror[m].status = statusBaru;
+                                    APP_STATE.plgFullMirror[m].waktuNonaktif = res.waktuNonaktif || '';
+                                    break;
+                                }
                             }
                         }
                         var td = document.getElementById('td-status-' + idPlg);
@@ -5131,6 +5479,7 @@
                     btn.disabled = false;
                     if (res && res.success) {
                         closeModal('modalUser');
+                        invalidateClientBillingCaches();
                         showToast(res.message);
                         loadPengaturan();
                     } else {
